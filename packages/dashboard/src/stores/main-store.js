@@ -1,6 +1,25 @@
 import { api } from "boot/axios";
 import { defineStore } from "pinia";
 
+function extractErrorMessage(error) {
+	const data = error?.response?.data;
+	if (typeof data === "string" && data.trim()) {
+		return data;
+	}
+	if (data && typeof data === "object") {
+		if (typeof data.error === "string" && data.error.trim()) {
+			return data.error;
+		}
+		if (typeof data.message === "string" && data.message.trim()) {
+			return data.message;
+		}
+	}
+	if (typeof error?.message === "string" && error.message.trim()) {
+		return error.message;
+	}
+	return "Error de conexión con el servidor";
+}
+
 export const useMainStore = defineStore("main", {
 	state: () => ({
 		// Config
@@ -23,24 +42,29 @@ export const useMainStore = defineStore("main", {
 	},
 	actions: {
 		async loadServerConfigs(router, q, handleError = false) {
-			// This is the initial requests to server, that also checks if user needs auth
-
 			try {
 				const response = await api.get("/server/config", {
 					validateStatus: (status) => status >= 200 && status < 300,
 				});
 
-				this.apiReadonly = response.data.config.readonly;
-				this.config = response.data.config;
-				this.auth = response.data.auth;
-				this.version = response.data.version;
-				this.showHiddenFiles = response.data.config.showHiddenFiles;
-				this.buckets = response.data.buckets;
+				this.apiReadonly = response.data.config?.readonly ?? true;
+				this.config = response.data.config || {};
+				this.auth = response.data.auth || {};
+				this.version = response.data.version || "";
+				this.showHiddenFiles = response.data.config?.showHiddenFiles ?? false;
+				this.buckets = Array.isArray(response.data.buckets)
+					? response.data.buckets
+					: [];
 
 				const url = new URL(window.location.href);
-				if (url.searchParams.get("next")) {
-					await router.replace(url.searchParams.get("next"));
-				} else if (url.pathname === "/" || url.pathname === "/auth/login") {
+				const nextParam = url.searchParams.get("next");
+				if (nextParam && router) {
+					await router.replace(nextParam);
+				} else if (
+					router &&
+					(url.pathname === "/" || url.pathname === "/auth/login") &&
+					this.buckets.length > 0
+				) {
 					await router.push({
 						name: "files-home",
 						params: { bucket: this.buckets[0].name },
@@ -50,31 +74,38 @@ export const useMainStore = defineStore("main", {
 				return true;
 			} catch (error) {
 				console.log(error);
-				if (error.response.status === 302) {
-					// Handle cloudflare access login page
-					const nextUrl = error.response.headers.Location;
+				const status = error?.response?.status;
+
+				if (status === 302) {
+					const nextUrl = error.response.headers?.location || error.response.headers?.Location;
 					if (nextUrl) {
 						window.location.replace(nextUrl);
 					}
+					return false;
+				}
+
+				if (status === 401 && router) {
+					const currentRoute = router.currentRoute.value;
+					if (currentRoute?.name !== "login") {
+						await router.replace({
+							name: "login",
+							query: { redirect: currentRoute?.fullPath || "/" },
+						});
+					}
+					return false;
 				}
 
 				if (handleError) {
-					const respText = await error.response.data;
-					if (respText === "Authentication error: Basic Auth required") {
-						await router.push({
-							name: "login",
-							query: { next: router.currentRoute.value.fullPath },
+					const msg = extractErrorMessage(error);
+					if (q?.notify) {
+						q.notify({
+							type: "negative",
+							message: msg,
+							timeout: 10000,
 						});
-						return;
 					}
-
-					q.notify({
-						type: "negative",
-						message: respText,
-						timeout: 10000, // we will timeout it in 10s
-					});
 				} else {
-					throw error;
+					throw new Error(extractErrorMessage(error));
 				}
 			}
 
