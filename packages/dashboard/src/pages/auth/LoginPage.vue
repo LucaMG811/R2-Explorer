@@ -1,28 +1,26 @@
 <template>
-  <q-page class='flex flex-center'>
-    <q-card class='q-pa-md shadow-2' bordered>
-      <q-card-section class='text-center'>
-        <div class='text-grey-9 text-h5 text-weight-bold'>Sign in</div>
-        <div class='text-grey-8'>Enter your email address and password to access admin panel.</div>
+  <q-page class="flex flex-center">
+    <q-card class="q-pa-md shadow-2" bordered style="min-width: 340px; max-width: 420px; width: 100%;">
+      <q-card-section class="text-center">
+        <div class="text-grey-9 text-h5 text-weight-bold">Sign in</div>
+        <div class="text-grey-8">Enter your username and password to access the panel.</div>
       </q-card-section>
 
-      <q-card-section v-if='showError'>
-        <q-banner inline-actions class="text-white bg-red">
+      <q-card-section v-if="showError">
+        <q-banner inline-actions class="text-white bg-red rounded-borders">
           {{ showError }}
         </q-banner>
       </q-card-section>
 
       <q-card-section>
-        <q-form
-          @submit="onSubmit"
-          class="q-gutter-sm"
-        >
+        <q-form @submit="onSubmit" class="q-gutter-sm">
           <q-input
             filled
             v-model="form.username"
             label="Username"
             lazy-rules
-            type='text'
+            :rules="[(val) => (val && val.length > 0) || 'Username is required']"
+            type="text"
           />
 
           <q-input
@@ -30,13 +28,14 @@
             v-model="form.password"
             label="Password"
             lazy-rules
-            type='password'
+            :rules="[(val) => (val && val.length > 0) || 'Password is required']"
+            type="password"
           />
 
           <q-toggle v-model="form.remind" label="Remember me" />
 
-          <div>
-            <q-btn :loading="loading" label="Sign in" type="submit" color="primary"/>
+          <div class="q-mt-md">
+            <q-btn :loading="loading" label="Sign in" type="submit" color="primary" class="full-width" />
           </div>
         </q-form>
       </q-card-section>
@@ -47,11 +46,9 @@
 <script>
 import { useAuthStore } from "stores/auth-store";
 import { defineComponent } from "vue";
-const authStore = useAuthStore();
 
 export default defineComponent({
 	name: "login-page",
-	components: {},
 	data() {
 		return {
 			loading: false,
@@ -65,13 +62,16 @@ export default defineComponent({
 	},
 	methods: {
 		async onSubmit() {
+			const authStore = useAuthStore();
 			this.loading = true;
+			this.showError = "";
 			try {
 				await authStore.LogIn(this.$router, this.form);
-				this.showError = "";
+				const redirectTo = this.$route.query.redirect || { name: "home" };
+				await this.$router.replace(redirectTo);
 			} catch (error) {
-				this.showError = error.message;
-				throw error;
+				const msg = error?.message || "Invalid username or password";
+				this.showError = typeof msg === "string" ? msg : "Authentication error";
 			} finally {
 				this.loading = false;
 			}
