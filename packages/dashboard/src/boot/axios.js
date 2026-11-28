@@ -11,9 +11,33 @@ const api = axios.create({
 	withCredentials: true,
 });
 
-export default boot(({ app }) => {
+export default boot(({ app, router }) => {
 	app.config.globalProperties.$axios = axios;
 	app.config.globalProperties.$api = api;
+
+	api.interceptors.response.use(
+		(response) => response,
+		async (error) => {
+			const status = error?.response?.status;
+			const reqUrl = error?.config?.url || "";
+			const isAuthEndpoint =
+				reqUrl.includes("/auth/login") ||
+				reqUrl.includes("/auth/setup") ||
+				reqUrl.includes("/auth/me");
+
+			if (status === 401 && !isAuthEndpoint && router) {
+				const currentRoute = router.currentRoute.value;
+				if (currentRoute?.name !== "login") {
+					await router.replace({
+						name: "login",
+						query: { redirect: currentRoute?.fullPath || "/" },
+					});
+				}
+			}
+
+			return Promise.reject(error);
+		},
+	);
 });
 
 export { api };
