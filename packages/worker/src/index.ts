@@ -464,6 +464,3 @@ export function R2Explorer(config?: R2ExplorerConfig) {
 		},
 	};
 }
-```[cite: 3]
-
-Pegá eso en `packages/worker/src/index.ts`, hacé **Commit changes**, esperá a que Cloudflare termine el build y probá entrar de nuevo[cite: 3, 4]. Si sigue dando `401` en `/api/server/config`, avisame y vemos si en **Request Headers** de esa petición viaja la cookie `r2_drive_session`[cite: 2, 4].
