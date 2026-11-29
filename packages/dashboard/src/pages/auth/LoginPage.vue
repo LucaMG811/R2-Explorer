@@ -45,6 +45,7 @@
 
 <script>
 import { useAuthStore } from "stores/auth-store";
+import { useMainStore } from "stores/main-store";
 import { defineComponent } from "vue";
 
 export default defineComponent({
@@ -63,14 +64,36 @@ export default defineComponent({
 	methods: {
 		async onSubmit() {
 			const authStore = useAuthStore();
+			const mainStore = useMainStore();
 			this.loading = true;
 			this.showError = "";
+
 			try {
 				await authStore.LogIn(this.$router, this.form);
-				const redirectTo = this.$route.query.redirect || { name: "home" };
-				await this.$router.replace(redirectTo);
+
+				const redirectParam = this.$route.query.redirect;
+				if (
+					redirectParam &&
+					typeof redirectParam === "string" &&
+					!redirectParam.startsWith("/auth/login")
+				) {
+					await this.$router.replace(redirectParam);
+					return;
+				}
+
+				if (Array.isArray(mainStore.buckets) && mainStore.buckets.length > 0) {
+					await this.$router.replace({
+						name: "files-home",
+						params: { bucket: mainStore.buckets[0].name },
+					});
+				} else {
+					await this.$router.replace({ name: "home" });
+				}
 			} catch (error) {
-				const msg = error?.message || "Invalid username or password";
+				const msg =
+					error?.response?.data?.error ||
+					error?.message ||
+					"Invalid username or password";
 				this.showError = typeof msg === "string" ? msg : "Authentication error";
 			} finally {
 				this.loading = false;
