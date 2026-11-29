@@ -88,12 +88,12 @@ export function R2Explorer(config?: R2ExplorerConfig) {
 	}
 
 	// Autenticación por cookie de sesión usando USERS_KV + SESSION_SECRET
-app.use("/api/*", async (c, next) => {
-  if (c.req.path === "/api/auth/setup" || c.req.path === "/api/auth/login") {
-    return next();
-  }
-  return sessionMiddleware(c, next);
-});
+	app.use("/api/*", async (c, next) => {
+		if (c.req.path === "/api/auth/setup" || c.req.path === "/api/auth/login") {
+			return next();
+		}
+		return sessionMiddleware(c, next);
+	});
 
 	// Crear el primer usuario administrador solo cuando USERS_KV está vacío
 	app.post("/api/auth/setup", async (c) => {
@@ -331,7 +331,10 @@ app.use("/api/*", async (c, next) => {
 		const isChangingOther = targetUsername !== normalizeUsername(session.username);
 		if (isChangingOther && session.role !== "admin") {
 			return c.json(
-				{ error: "Solo un administrador puede cambiar contraseñas de otros usuarios" },
+				{
+					error:
+						"Solo un administrador puede cambiar contraseñas de otros usuarios",
+				},
 				403,
 			);
 		}
@@ -382,29 +385,34 @@ app.use("/api/*", async (c, next) => {
 			type: "http",
 			scheme: "basic",
 		});
-		app.use(
-			"/api/*",
-			basicAuth({
-				invalidUserMessage: "Authentication error: Basic Auth required",
-				verifyUser: (username, password, c: AppContext) => {
-					const users = (
-						Array.isArray(c.get("config").basicAuth)
-							? c.get("config").basicAuth
-							: [c.get("config").basicAuth]
-					) as BasicAuthType[];
+		const basicMw = basicAuth({
+			invalidUserMessage: "Authentication error: Basic Auth required",
+			verifyUser: (username, password, c: AppContext) => {
+				const users = (
+					Array.isArray(c.get("config").basicAuth)
+						? c.get("config").basicAuth
+						: [c.get("config").basicAuth]
+				) as BasicAuthType[];
 
-					for (const user of users) {
-						if (user.username === username && user.password === password) {
-							c.set("authentication_type", "basic-auth");
-							c.set("authentication_username", username);
-							return true;
-						}
+				for (const user of users) {
+					if (user.username === username && user.password === password) {
+						c.set("authentication_type", "basic-auth");
+						c.set("authentication_username", username);
+						return true;
 					}
+				}
 
-					return false;
-				},
-			}),
-		);
+				return false;
+			},
+		});
+
+		app.use("/api/*", async (c, next) => {
+			if (c.get("sessionUser")) {
+				await next();
+				return;
+			}
+			return basicMw(c, next);
+		});
 	}
 
 	openapi.get("/api/server/config", GetInfo);
@@ -456,3 +464,6 @@ app.use("/api/*", async (c, next) => {
 		},
 	};
 }
+```[cite: 3]
+
+Pegá eso en `packages/worker/src/index.ts`, hacé **Commit changes**, esperá a que Cloudflare termine el build y probá entrar de nuevo[cite: 3, 4]. Si sigue dando `401` en `/api/server/config`, avisame y vemos si en **Request Headers** de esa petición viaja la cookie `r2_drive_session`[cite: 2, 4].
