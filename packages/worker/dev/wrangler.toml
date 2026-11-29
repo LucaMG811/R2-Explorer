@@ -9,3 +9,6 @@ binding = 'teste'
 bucket_name = 'teste'
 preview_bucket_name = 'teste'
 
+[[kv_namespaces]]
+binding = "USERS_KV"
+id = "8d711bfc087047a9979ff10c5983ac8a"
